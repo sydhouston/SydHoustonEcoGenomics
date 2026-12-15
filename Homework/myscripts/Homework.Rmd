@@ -1,0 +1,239 @@
+---
+title: "Homework Bash Scripts in Order"
+author: "Syd Houston"
+date: "2026-12-03"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+# Started with fastp to trim sequencing adapters and filter out low-quality bases/reads from fastq files
+```{bash}
+#!/bin/bash
+#SBATCH --job-name=run_fastp
+#SBATCH --partition=general
+#SBATCH --nodes=1
+#SBATCH --output=./slurmOutput/%x.%A_%a.out
+#SBATCH --time=10:00:00
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=90G
+#SBATCH --array=1-43
+#SBATCH --mail-type=ALL
+#SBATCH --mail-user=Sydney.Houston@uvm.edu
+
+module load gcc
+module load fastp
+
+##change path to yours
+RAW_READS=/users/s/r/srhousto/SydHoustonEcoGenomics/Homework/mydata/raw
+##comment out once done 
+mkdir -p $RAW_READS
+##change path to trimmed
+OUTDIR=/users/s/r/srhousto/SydHoustonEcoGenomics/Homework/myresults/fastp
+mkdir -p $OUTDIR
+
+# Get list of R1 files
+R1_LIST=($(ls $RAW_READS/*_1.fq.gz | sort))
+R1=${R1_LIST[$SLURM_ARRAY_TASK_ID-1]}
+
+# Derive R2
+R2=${R1/_1.fq.gz/_2.fq.gz}
+
+# Extract sample name
+SAMPLE=$(basename $R1 _1.fq.gz)
+
+echo "Processing sample: $SAMPLE"
+echo "R1: $R1"
+echo "R2: $R2"
+
+fastp \
+    -w 4 \
+    -i $R1 \
+    -I $R2 \
+    -o $OUTDIR/${SAMPLE}_R1_fastp_trimmed.fastqc.zip \
+    -O $OUTDIR/${SAMPLE}_R2_fastp_trimmed.fastqc.zip \
+    --html /users/s/r/srhousto/SydHoustonEcoGenomics/Homework/myresults/fastphtml/${SAMPLE}.html \
+    --json /users/s/r/srhousto/SydHoustonEcoGenomics/Homework/myresults/fastphtml/${SAMPLE}.fastp.json
+```
+
+# Then used multiqc to check quality
+```{bash}
+# Change directory to folder where fastqc results folder lives
+cd /users/s/r/srhousto/SydHoustonEcoGenomics/Homework/myresults
+
+# load multiqc modules
+module load gcc
+module load multiqc
+
+# make folder for multiqc report
+mkdir multiqc
+
+# run multiqc on fastqc_raw files
+multiqc fastp -o multiqc
+
+ls multiqc_raw
+
+# download html locally
+```
+
+# Determined that the quality was good, and was okay to proceed 
+
+# Using STAR index to map the reference genome and annotations
+```{bash}
+#!/bin/bash
+#SBATCH --job-name=STAR
+#SBATCH -e errors_%j.txt
+#SBATCH --cpus-per-task=16
+#SBATCH --nodes=1
+#SBATCH --time=24:00:00
+#SBATCH --mem=240G
+#SBATCH --partition=general
+#SBATCH --mail-type=ALL
+#SBATCH --mail-user=Sydney.Houston@uvm.edu
+
+## change to directory
+cd /users/s/r/srhousto/SydHoustonEcoGenomics/Homework/mydata/referencegenome
+export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
+export TMPDIR="$LOCAL_SCRATCH"
+
+## load software
+module load gcc
+module load star
+
+mkdir star_index
+
+## run STAR
+STAR \
+--runMode genomeGenerate \
+--genomeDir star_index \
+--genomeFastaFiles GCF_052040795.2_GRCz13ab_genomic.fna \
+--runThreadN 8 \
+--sjdbGTFfile genomic.gff \
+--sjdbGTFtagExonParentTranscript Parent 
+```
+
+# Used STAR mapping to align the trimmed RNA reads to the indexed reference genome and count how many reads mapped to each gene
+```{bash}
+#!/bin/bash
+#SBATCH --job-name=STARMAP
+#SBATCH -e errors_%j.txt
+#SBATCH --cpus-per-task=16
+#SBATCH --nodes=1
+#SBATCH --time=24:00:00
+#SBATCH --mem=240G
+#SBATCH --array=1-43
+#SBATCH --partition=general
+#SBATCH --mail-type=ALL
+#SBATCH --mail-user=Sydney.Houston@uvm.edu
+
+## change to directory
+cd /users/s/r/srhousto/SydHoustonEcoGenomics/Homework/mydata/referencegenome/star_index
+export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
+export TMPDIR=/users/s/r/srhousto/SydHoustonEcoGenomics/Homework/myresults/Star/tmp
+
+## load software
+module load gcc
+module load star
+module load samtools
+
+READS=/users/s/r/srhousto/SydHoustonEcoGenomics/Homework/myresults/fastp
+OUT=/users/s/r/srhousto/SydHoustonEcoGenomics/Homework/myresults/Star
+
+# Get list of R1 files
+R1_LIST=($(ls $READS/*_R1_fastp_trimmed.fastq.gz | sort))
+R1=${R1_LIST[$SLURM_ARRAY_TASK_ID-1]}
+
+# Derive R2
+R2=${R1/_R1_fastp_trimmed.fastq.gz/_R2_fastp_trimmed.fastq.gz}
+
+##3 = output prefix
+SAMPLE=$(basename $R1 _1.fq.gz)
+
+STAR --genomeDir . \
+--runThreadN $SLURM_CPUS_PER_TASK \
+--readFilesCommand gunzip -c \
+--readFilesIn "${R1}" "${R2}" \
+--outFileNamePrefix "${OUT}/${SAMPLE}" \
+--outSAMtype SAM \
+--outStd SAM \
+--outSAMunmapped Within \
+--outSAMattributes Standard \
+--quantMode GeneCounts \
+| samtools sort -@ $SLURM_CPUS_PER_TASK \
+-o "${OUT}/${SAMPLE}.bam" \
+-T "${TMPDIR}/${SAMPLE}.tmp"
+```
+
+# Assembling the counts matrix using the .tab files from STAR mapping using featureCounts
+```{bash}
+#!/bin/bash
+#SBATCH --job-name=FeatureCounts
+#SBATCH -e errors_%j.txt
+#SBATCH --cpus-per-task=4
+#SBATCH --nodes=1
+#SBATCH --time=4:00:00
+#SBATCH --mem=80G
+#SBATCH --partition=general
+#SBATCH --mail-type=ALL
+#SBATCH --mail-user=Sydney.Houston@uvm.edu
+
+# Load modules 
+module load subread/2.0.8
+
+# Define directories
+BAM_DIR=/users/s/r/srhousto/SydHoustonEcoGenomics/Homework/myresults/Star/
+
+GTF=/users/s/r/srhousto/SydHoustonEcoGenomics/Homework/mydata/referencegenome/genomic.gtf
+OUT_DIR=/gpfs1/home/s/r/srhousto/SydHoustonEcoGenomics/Homework/myresults/featureCounts
+
+mkdir -p $OUT_DIR
+
+featureCounts \
+    -T 4 \
+    -p --countReadPairs \
+    -s 0 \
+    -a $GTF \
+    -o $OUT_DIR/gene_counts.txt \
+    $BAM_DIR/*.bam
+```
+
+
+# Using feature counts to assemble a counts matrix from the aligned reads
+```{bash}
+#!/bin/bash
+#SBATCH --job-name=FeatureCounts
+#SBATCH -e errors_%j.txt
+#SBATCH --cpus-per-task=4
+#SBATCH --nodes=1
+#SBATCH --time=4:00:00
+#SBATCH --mem=80G
+#SBATCH --partition=general
+#SBATCH --mail-type=ALL
+#SBATCH --mail-user=Sydney.Houston@uvm.edu
+
+# Load modules 
+module load subread/2.0.8
+
+# Define directories
+BAM_DIR=/users/s/r/srhousto/SydHoustonEcoGenomics/Homework/myresults/Star/
+
+GTF=/users/s/r/srhousto/SydHoustonEcoGenomics/Homework/mydata/referencegenome/genomic.gtf
+OUT_DIR=/gpfs1/home/s/r/srhousto/SydHoustonEcoGenomics/Homework/myresults/featureCounts
+
+mkdir -p $OUT_DIR
+
+featureCounts \
+    -T 4 \
+    -p --countReadPairs \
+    -s 0 \
+    -a $GTF \
+    -o $OUT_DIR/gene_counts.txt \
+    $BAM_DIR/*.bam
+```
+
+# After this see : make_deseq_obj.R
+
+# After that see : WGCNA.R

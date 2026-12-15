@@ -1,0 +1,16 @@
+# Change directory to folder where fastqc results folder lives
+cd /users/s/r/srhousto/SydHoustonEcoGenomics/Homework/myresults
+
+# load multiqc modules
+module load gcc
+module load py-multiqc
+
+# make folder for multiqc report
+mkdir multiqc
+
+# run multiqc on fastqc_raw files
+multiqc fastp -o multiqc
+
+ls multiqc_raw
+
+# download html locally

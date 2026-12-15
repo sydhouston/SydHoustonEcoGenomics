@@ -2,6 +2,13 @@
 .Rhistory
 .RData
 .Ruserdata
-* .RProj
+*.RProj
 Transcriptomics/mydata
-PopulationGenomics/mydata 
+PopulationGenomics/mydata
+Homework/mydata
+*.vcf
+
+Homework/myresults/
+*.out
+*.log
+logs/
