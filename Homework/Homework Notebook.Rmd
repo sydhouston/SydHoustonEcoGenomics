@@ -32,7 +32,7 @@ Danny has: - raw reads - cleaned/trimmed/counts matrix already ready - growth da
 
 - Saline = control
 
-### starting fastp
+### starting fastp (see myscripts/batch_jobs/fastpscript.sh)
 
 - fastp: 0.23.4
 
@@ -46,7 +46,7 @@ What we did today:
 
 - picking back up from where we left yesterday with fastp was able to succesfully run it after a few trials with the coding, we ran it as an array (1-43)
 
-### Now starting with multiqc
+### Now starting with multiqc (just typed into console for this one, can see myscripts/fastqc tutorial as a reference though)
 
 - MultiQC: 1.15
 
@@ -82,7 +82,7 @@ What we did today:
 
 - star mapping = second, using the .fq.gz files from fastp and mapping them to the refence genome to get counts and stuff!
 
-#### STAR indexxing
+#### STAR indexxing (see myscripts/batch_jobs/STAR_index.sh)
 
 using "genomeGenerate"
 
@@ -91,6 +91,8 @@ took a while to get right and not have it immedtialey error out when we submitte
 ## 12/3
 
 - now figuring out STAR mapping
+
+### STAR mapping (see myscripts/batch_jobs/STAR_Map.sh)
 
 - lots of having to look at the manual and talking with danny to figure out the exact type of sequencing and other details because we have to put it into the code
 
@@ -110,7 +112,7 @@ took a while to get right and not have it immedtialey error out when we submitte
 
   - have all the counts, emma is going to assemble the whole matrix with the metadata soon.
 
-## 12/10
+## 12/10 
 
 okay now have the counts matrix and can start WGCNA
 
@@ -134,7 +136,7 @@ Counts Matrix
 
 - 12,608 genes remain
 
-### WGCNA
+### WGCNA (see myscripts/WGCNA.R)
 
 #### Quality Control and Checking for Outliers
 
@@ -203,3 +205,5 @@ WGCNA Modules of Interest
 - Gene significance (GS) = how closely correlated a gene is with the trait we are interested in.
 
 Also gave emma the csvs for the top module eigengenes so she can do topGO on them
+
+- also looked into the growth data and spent a decent amount of time making plots but it eventually just didnt make sense to add them, but the scrip is myscripts/Growth_Analysis.R
