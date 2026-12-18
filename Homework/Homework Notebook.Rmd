@@ -1,0 +1,205 @@
+---
+title: "Homework Notebook"
+output: html_document
+date: "2026-12-18"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## 11/17
+
+Doing the Zebrafish immunity dataset
+
+Danny has: - raw reads - cleaned/trimmed/counts matrix already ready - growth data (same fish) - behavior data (not the same fish)
+
+- thinking we are gonna start with the raw reads just to gain experience cause we didnt really do that in class
+
+- fast p, multiqc, featuresCounts, STAR, etc are all possible things to use
+
+- def gonna be lots of batch jobs it seems
+
+  ### Experimental Groups
+
+- SS = small selected
+
+- RS = randomly selected
+
+- LS = large selected
+
+- LPS = immune stimulation
+
+- Saline = control
+
+### starting fastp
+
+- fastp: 0.23.4
+
+What we did today:
+
+- pulled over the raw data files from dannys directory and starting figuring out how we are gonna get fastp to work on them.
+
+- Emma has some pre-existing scripts from her work this summer that have been helpful so far
+
+## 11/19
+
+- picking back up from where we left yesterday with fastp was able to succesfully run it after a few trials with the coding, we ran it as an array (1-43)
+
+### Now starting with multiqc
+
+- MultiQC: 1.15
+
+<!-- -->
+
+- after a lot of trial and error we had to change fastp output so that we got the right htmls to give to multiqc
+
+- potentially a version issue, honestly we werent entirely sure which of the things we changed ended up actually fixing it but we got the report!
+
+- seems like our report is good and eveyrthing passed the quality checked
+
+  - so offically done with fastp and multiqc and moving on now
+
+## 12/1
+
+- our fastp outputs earlier gave us .fq.gz files
+
+- seems like we are basically putting those aside for now and doing research on how to proceed with aligning them
+
+- after talking to danny, we are using a reference genome and its annotations from NCBI
+
+- copied them over to my directory they are in mydata/referencegenome
+
+- lots of different options on modules we can use to align, danny has recommended STAR though
+
+### starting with STAR
+
+- STAR: 2.7.11a
+
+<!-- -->
+
+- star index = first, using the annotations and stuff to combine with the refence genome we got so that we have one big combined genome file with eveyrhting we need in it
+
+- star mapping = second, using the .fq.gz files from fastp and mapping them to the refence genome to get counts and stuff!
+
+#### STAR indexxing
+
+using "genomeGenerate"
+
+took a while to get right and not have it immedtialey error out when we submitted the batch job but it was successful and we now have our genomic.fna file!
+
+## 12/3
+
+- now figuring out STAR mapping
+
+- lots of having to look at the manual and talking with danny to figure out the exact type of sequencing and other details because we have to put it into the code
+
+- had to make tmp directory
+
+- outputting BAM files
+
+## 12/8
+
+- more debugging STAR
+
+- maybe using htseq to get the file format right?
+
+- doesnt seem to like bam/sam one of them
+
+- GOT IT TO WORK!!!!
+
+  - have all the counts, emma is going to assemble the whole matrix with the metadata soon.
+
+## 12/10
+
+okay now have the counts matrix and can start WGCNA
+
+- R version: 4.5.1
+
+- DESeq2 version: 1.48.2
+
+- WGCNA version: 1.73
+
+Counts Matrix
+
+- 54,646 genes
+
+- 37 samples
+
+- Rows are genes and columns are individual samples.
+
+### filtering
+
+- Filtering to only keep genes with at least 15 counts in at least 28 samples
+
+- 12,608 genes remain
+
+### WGCNA
+
+#### Quality Control and Checking for Outliers
+
+Using 'goodSamplesGenes' from WGCNA.
+
+- 14,625 genes didn't pass the initial check.
+
+- 40,021 genes passed.
+
+- All 37 samples passed.
+
+### Also using PCA / hierarchal clustering to find outliers
+
+- PC1 = 49.31%
+- PC2 = 21.16%
+- F3 and F49 potential outliers
+
+### looking into deseq results some
+
+- SS LPS vs. Saline: 120 DEGs (115 upregulated, 5 downregulated)
+
+- RS LPS vs. Saline: 48 DEGs (28 upregulated, 20 downregulated)
+
+- LS LPS vs. Saline: 1 DEG (1 upregulated, 0 downregulated)
+
+  ### Between Size Selection Groups
+
+- SS vs. RS Saline: 192 DEGs (40 upregulated, 152 downregulated)
+
+- LS vs. RS Saline: 38 DEGs (13 upregulated, 25 downregulated)
+
+- SS vs. RS LPS: 28 DEGs (20 upregulated, 8 downregulated)
+
+- LS vs. RS LPS: 40 DEGs (8 upregulated, 32 downregulated)
+
+### examining WGCNA results
+
+WGCNA Modules of Interest
+
+- Lightyellow: 71 genes, SS LPS vs. Saline
+
+- Lightgreen: 80 genes, SS LPS vs. Saline
+
+- Midnightblue: 291 genes, SS LPS vs. Saline
+
+- Tan: 397 genes, SS vs. RS Saline
+
+- Pink: 757 genes, SS vs. RS Saline
+
+#### hub genes for each of those for later
+
+- Lightyellow = hspe1
+
+- Lightgreen = cyba
+
+- Midnightblue = tap1
+
+- Tan = heatr3
+
+- Pink = ergic3
+
+### Module Membership vs Gene Significance 
+
+- Module membership (MM) = how closely correlated a gene is with its module eigengene.
+
+- Gene significance (GS) = how closely correlated a gene is with the trait we are interested in.
+
+Also gave emma the csvs for the top module eigengenes so she can do topGO on them
